@@ -1,85 +1,67 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useLocation } from '@docusaurus/router';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 
 const CustomLanguageSwitcher = () => {
-  const [selectedLanguage, setSelectedLanguage] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('selectedLanguage') || 'en';
+  const { i18n } = useDocusaurusContext();
+  const { currentLocale, locales, localeConfigs } = i18n;
+  const location = useLocation();
+
+  const availableLanguages = locales.map((locale) => ({
+    code: locale,
+    label: localeConfigs[locale]?.label || locale,
+  }));
+
+  const getLocalePath = (targetLocale) => {
+    const { pathname } = location;
+
+    // If current locale is default (en), path doesn't have locale prefix
+    // If target is default (en), remove any locale prefix
+    // If target is non-default, add/replace locale prefix
+
+    const defaultLocale = i18n.defaultLocale;
+
+    // Remove current locale prefix if it exists
+    let cleanPath = pathname;
+    for (const locale of locales) {
+      if (locale !== defaultLocale && pathname.startsWith(`/${locale}/`)) {
+        cleanPath = pathname.substring(locale.length + 1);
+        break;
+      } else if (locale !== defaultLocale && pathname === `/${locale}`) {
+        cleanPath = '/';
+        break;
+      }
     }
-    return 'en';
-  });
 
-  const availableLanguages = [
-    { code: 'en', label: 'English' },
-    { code: 'ur', label: 'Urdu' },
-  ];
-
-  const triggerGoogleTranslate = (langCode) => {
-    if (typeof window === 'undefined') return;
-
-    const googleSelect = document.querySelector('.goog-te-combo');
-    if (googleSelect) {
-      googleSelect.value = langCode;
-      googleSelect.dispatchEvent(new Event('change'));
+    // Add target locale prefix if not default
+    if (targetLocale === defaultLocale) {
+      return cleanPath || '/';
     } else {
-      console.warn('Google Translate select element not found.');
+      return `/${targetLocale}${cleanPath}`;
     }
   };
-  
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    
-    // 1. Define the callback function, but only if it doesn't exist.
-    if (!window.googleTranslateElementInit) {
-      window.googleTranslateElementInit = () => {
-        new window.google.translate.TranslateElement(
-          {
-            pageLanguage: 'en',
-            includedLanguages: 'en,ur',
-            layout: window.google.translate.TranslateElement.InlineLayout.SIMPLE,
-            autoDisplay: false,
-          },
-          'google_translate_element'
-        );
-        // After init, trigger translation for the stored language
-        const storedLang = localStorage.getItem('selectedLanguage') || 'en';
-        if (storedLang !== 'en') {
-            // Use a timeout to give the widget time to be ready
-            setTimeout(() => triggerGoogleTranslate(storedLang), 500);
-        }
-      };
-    }
 
-    // 2. Add the script tag, but only if it doesn't exist.
-    if (!document.getElementById('google-translate-script')) {
-      const script = document.createElement('script');
-      script.id = 'google-translate-script';
-      script.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
-      script.async = true;
-      document.body.appendChild(script);
+  const handleLanguageChange = (langCode) => {
+    if (typeof window !== 'undefined') {
+      const newPath = getLocalePath(langCode);
+      window.location.href = newPath;
     }
-    // No cleanup function is needed, as we want the script and widget to persist globally.
-  }, []); // Run only once for the entire app lifecycle.
-
-  const handleDropdownChange = (langCode) => {
-    setSelectedLanguage(langCode);
-    localStorage.setItem('selectedLanguage', langCode);
-    triggerGoogleTranslate(langCode);
   };
 
   return (
     <div className="navbar__item dropdown dropdown--hoverable">
       <a className="navbar__item navbar__link" href="#" onClick={(e) => e.preventDefault()}>
-        {availableLanguages.find(lang => lang.code === selectedLanguage)?.label || 'Language'}
+        {localeConfigs[currentLocale]?.label || currentLocale}
       </a>
       <ul className="dropdown__menu">
         {availableLanguages.map((lang) => (
           <li key={lang.code}>
             <a
-              className={`dropdown__link ${selectedLanguage === lang.code ? 'dropdown__link--active' : ''}`}
-              href="#"
+              className={`dropdown__link ${currentLocale === lang.code ? 'dropdown__link--active' : ''}`}
+              href={getLocalePath(lang.code)}
               onClick={(e) => {
                 e.preventDefault();
-                handleDropdownChange(lang.code);
+                handleLanguageChange(lang.code);
               }}
             >
               {lang.label}
@@ -87,7 +69,6 @@ const CustomLanguageSwitcher = () => {
           </li>
         ))}
       </ul>
-      <div id="google_translate_element" style={{ display: 'none' }} />
     </div>
   );
 };
